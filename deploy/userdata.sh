@@ -30,7 +30,7 @@ DB_USER="discussion_app"
 
 sudo yum install -y python3.12 git
 
-git clone "$REPO_URL" "$APP_DIR"
+git clone -b discussion-board-rds "$REPO_URL" "$APP_DIR"
 cd "$APP_DIR"
 
 # Install Python dependencies and the project package
