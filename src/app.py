@@ -372,21 +372,29 @@ def create_app(storage: DiscussionStorage) -> Flask:
 
 
 def launch() -> Flask:
-    """Initialize the database connection and Flask application."""
+    """Initialize the database connection and Flask application.
+
+    Used by gunicorn in production (`discussion_board.app:launch()`) and
+    by the local `python -m discussion_board.app` entry point.
+    """
     storage = DiscussionStorage()
 
     try:
         storage.ping()
     except DatabaseUnavailableError as exc:
         raise RuntimeError(
-            f"Database not reachable: {exc}"
+            "Database not reachable. MySQL must be available, and this "
+            "process must be able to connect to it. "
+            f"Details: {exc}"
         ) from exc
 
     return create_app(storage)
 
 
-app = launch()
-
-
 if __name__ == "__main__":
+    try:
+        app = launch()
+    except RuntimeError as exc:
+        print(exc, file=sys.stderr)
+        sys.exit(1)
     app.run(host="0.0.0.0", port=5001, debug=True)

@@ -4,3 +4,4 @@ pytest
 pytest-cov
 mysql-connector-python
 python-dotenv
+boto3
