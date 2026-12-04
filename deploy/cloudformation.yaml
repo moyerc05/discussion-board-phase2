@@ -24,7 +24,7 @@ Resources:
     Properties:
       Description: Master password for the discussion-board RDS instance
       GenerateSecretString:
-        SecretStringTemplate: '{"username": "admin"}'
+        SecretStringTemplate: '{"username": "discussion_app"}'
         GenerateStringKey: password
         PasswordLength: 32
         ExcludeCharacters: '"@/'
@@ -78,7 +78,7 @@ Resources:
       AllocatedStorage: 20
       StorageType: gp2
       DBName: discussion_board
-      MasterUsername: admin
+      MasterUsername: discussion_app
       MasterUserPassword: !Sub "{{resolve:secretsmanager:${DBSecret}:SecretString:password}}"
       VPCSecurityGroups:
         - !GetAtt DBSecurityGroup.GroupId

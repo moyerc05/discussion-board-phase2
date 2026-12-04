@@ -39,32 +39,74 @@ The app connects to MySQL in `us-east-1`. In the console, set the region to **US
 
 In the Secrets Manager console, choose **Store a new secret**.
 
-* Secret type: **Other type of secret**
-* Key/value: `username` = `admin`, and a generated `password`
-* Name the secret (for example `discussion-board/rds`)
-
-Copy the secret **ARN**. The instance role reads this ARN at runtime. Do not paste the password into user data.
+* Under Secret type, select Other type of secret.
+* Under Key/value pairs, select the key/value entry option.
+* Enter the following two key/value pairs. Use the Secret Key field for the key and the Secret value field for its corresponding value:
+**First entry:**
+Secret Key: `username`
+Secret value: `discussion_app`
+**Second entry:**
+Click Add row (or the + button) to create another entry.
+Secret Key: `password`
+Secret value: Your generated password
+* Click Next.
+* Under Secret name, enter: `discussion-board/rds`
+* Continue through the remaining configuration screens, leaving optional settings at their defaults. 
+* Click Store to create the secret.
+* Once the secret has been created, open it and copy its Secret ARN. Save this ARN because the EC2 instance role will use it to retrieve the database credentials at runtime. Do not paste the password into user data.
 
 ### Security groups
 
 Create two security groups in the default VPC:
 
-* **Web** (`discussion-board-web`): inbound SSH (22), HTTP (80), and HTTPS (443) from `0.0.0.0/0`
-* **Database** (`discussion-board-db`): inbound MySQL (3306) **only from the web security group**
+* Open the EC2 Console.
+* In the left navigation menu, select Network & Security → Security Groups.
+* Click Create security group.
+* Enter the following information:
+  * Security group name: discussion-board-web
+  * Description: Allows web traffic and SSH access to the EC2 instance.
+  * VPC: Select your default VPC.
+* Under Inbound rules, click Add rule and create the following three rules:
+**Rule 1 – SSH**
+  * Type: SSH
+  * Port range: 22
+  * Source type: Anywhere-IPv4
+  * Source: 0.0.0.0/0
+**Rule 2 – HTTP**
+  * Type: HTTP
+  * Port range: 80
+  * Source type: Anywhere-IPv4
+  * Source: 0.0.0.0/0
+**Rule 3 – HTTPS**
+  * Type: HTTPS
+  * Port range: 443
+  * Source type: Anywhere-IPv4
+  * Source: 0.0.0.0/0
+* Click Create security group.
+* Create the Database Security Group:
+  * Security group name: discussion-board-db
+  * Description: Allows MySQL connections from the web security group.
+  * VPC: Select the same default VPC used for the Web security group.
+* Under Inbound rules, click Add rule and configure the following:
+  * Type: MySQL/Aurora
+  * Protocol: TCP
+  * Port range: 3306
+  * Source type: Custom
+  * Source: Select your previously created discussion-board-web security group.
+* Click Create security group.
 
 ### RDS
 
 In the RDS console, choose **Create database**.
 
 * Engine: **MySQL**
-* Template: **Free tier** (or `db.t3.micro`)
+* Template: **Free tier**
 * DB instance identifier: `discussion-board-db`
-* Master username: `admin`
+* Master username: `discussion_app`
 * Master password: the same password stored in the secret
 * Initial database name: `discussion_board`
 * Public access: **No**
 * VPC security group: the **database** security group (not the web group)
-* Disable deletion protection so you can tear it down in the lab
 
 Wait until the instance status is **Available**. Copy the endpoint hostname. Launch the EC2 instance after RDS is available.
 
@@ -75,8 +117,8 @@ Wait until the instance status is **Available**. Copy the endpoint hostname. Lau
 
 * Install Python and git
 * Clone the repo
-* Create the virtualenv
-* Write `.env` with the RDS host and secret ARN (not the password)
+* Create the virtual environment
+* Write `.env` with the RDS host and secret ARN
 * Create the application tables
 * Start Gunicorn
 
@@ -86,12 +128,16 @@ In the EC2 console, choose **Launch instance**. Configure it as follows:
 * Name: `Discussion board`
 * AMI: Amazon Linux 2023 (the user-data script expects this OS)
 * Instance type: `t3.micro`
-* Key pair: `vockey` (or a key pair you can use to SSH)
-* Network: the same VPC as RDS, with a public subnet and a public IPv4 address
+* Key pair: `vockey`
+* Network: the same VPC as RDS
 * Security group: attach the **web** group
-* IAM instance profile: `LabInstanceProfile`. Confirm it grants `secretsmanager:GetSecretValue` for the secret ARN created above; the app uses this role to read the password.
+* IAM instance profile: `LabInstanceProfile`.
 
-Under **Advanced details**, paste the contents of deploy/userdata.sh into User data.
+Under **Advanced details**, paste the contents of deploy/userdata.sh into User data. In the following block, replace the placeholders with the actual values you saved earlier:
+```
+MYSQL_HOST="YOUR_RDS_ENDPOINT"
+MYSQL_SECRET_ARN="YOUR_SECRET_ARN"
+```
 
 Choose **Launch instance**. This can take several minutes. Wait for the EC2 status checks to pass before testing the app.
 
