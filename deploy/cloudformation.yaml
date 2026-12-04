@@ -106,7 +106,7 @@ Resources:
           set -euo pipefail
           export MYSQL_HOST="${DiscussionDB.Endpoint.Address}"
           export MYSQL_SECRET_ARN="${DBSecret}"
-          curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/discussion-board-phase2/main/deploy/userdata.sh" \
+          curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/discussion-board-phase2/discussion-board-rds/deploy/userdata.sh" \
             -o /tmp/discussion-userdata.sh
           bash /tmp/discussion-userdata.sh
       Tags:
