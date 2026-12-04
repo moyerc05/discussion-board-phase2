@@ -25,8 +25,8 @@ APP_DIR=/home/ec2-user/discussion-board-phase2
 DB_NAME="discussion_board"
 DB_USER="discussion_app"
 # RDS and Secrets Manager configuration
-MYSQL_HOST="YOUR_RDS_ENDPOINT"
-MYSQL_SECRET_ARN="YOUR_SECRET_ARN"
+MYSQL_HOST="${MYSQL_HOST:-YOUR_RDS_ENDPOINT}"
+MYSQL_SECRET_ARN="${MYSQL_SECRET_ARN:-YOUR_SECRET_ARN}"
 
 : "${MYSQL_HOST:?MYSQL_HOST must be set (RDS endpoint)}"
 : "${MYSQL_SECRET_ARN:?MYSQL_SECRET_ARN must be set}"
