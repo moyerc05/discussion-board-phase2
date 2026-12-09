@@ -1,0 +1,125 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Discussion board on a single EC2 instance with a security group for SSH,
+  HTTP, and HTTPS, and the database in Amazon RDS for MySQL. The instance
+  uses LabInstanceProfile so it can read the database password from
+  Secrets Manager. Deleting this stack deletes the instance, the security
+  groups, the secret, and the RDS instance. User data downloads
+  deploy/userdata.sh from your GitHub fork and runs it (edit REPO_URL there
+  and push before creating the stack).
+
+Parameters:
+  GitHubUsername:
+    Type: String
+    Description: >-
+      Your GitHub username. The stack downloads
+      https://raw.githubusercontent.com/<username>/discussion-board-phase2/main/deploy/userdata.sh
+      Push your REPO_URL edit to main before you create the stack.
+    AllowedPattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
+    ConstraintDescription: A GitHub username (letters, numbers, hyphens).
+
+Resources:
+  DBSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Master password for the discussion-board RDS instance
+      GenerateSecretString:
+        SecretStringTemplate: '{"username": "discussion_app"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludeCharacters: '"@/'
+
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Discussion board - SSH, HTTP, and HTTPS
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+          Description: SSH
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: HTTP
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: HTTPS
+      Tags:
+        - Key: Name
+          Value: discussion-board-web
+
+  DBSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Discussion board RDS - MySQL from the web instance
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !GetAtt WebSecurityGroup.GroupId
+          Description: MySQL from web instances
+      Tags:
+        - Key: Name
+          Value: discussion-board-db
+
+  DiscussionDB:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: mysql
+      EngineVersion: "8.0"
+      DBInstanceClass: db.t3.micro
+      AllocatedStorage: 20
+      StorageType: gp2
+      DBName: discussion_board
+      MasterUsername: discussion_app
+      MasterUserPassword: !Sub "{{resolve:secretsmanager:${DBSecret}:SecretString:password}}"
+      VPCSecurityGroups:
+        - !GetAtt DBSecurityGroup.GroupId
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 0
+      DeletionProtection: false
+      Tags:
+        - Key: Name
+          Value: discussion-board-db
+
+  DiscussionInstance:
+    Type: AWS::EC2::Instance
+    DependsOn: DiscussionDB
+    Properties:
+      # Current Amazon Linux 2023 AMI in this region (x86_64).
+      ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+      InstanceType: t3.micro
+      KeyName: vockey
+      IamInstanceProfile: LabInstanceProfile
+      SecurityGroupIds:
+        - !GetAtt WebSecurityGroup.GroupId
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          export MYSQL_HOST="${DiscussionDB.Endpoint.Address}"
+          export MYSQL_SECRET_ARN="${DBSecret}"
+          curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/discussion-board-phase2/discussion-board-rds/deploy/userdata.sh" \
+            -o /tmp/discussion-userdata.sh
+          bash /tmp/discussion-userdata.sh
+      Tags:
+        - Key: Name
+          Value: discussion-board-rds
+
+Outputs:
+  PublicIP:
+    Description: Public IPv4 address of the instance
+    Value: !GetAtt DiscussionInstance.PublicIp
+  RDSEndpoint:
+    Description: RDS MySQL endpoint hostname
+    Value: !GetAtt DiscussionDB.Endpoint.Address
+  SecretArn:
+    Description: Secrets Manager ARN for the RDS master password
+    Value: !Ref DBSecret

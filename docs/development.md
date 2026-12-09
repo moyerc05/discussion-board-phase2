@@ -2,6 +2,8 @@
 
 How to run this project on your laptop: Python environment, tests, MySQL server, and the web app.
 
+Local development still uses MySQL on your laptop and a `.env` file with `MYSQL_PASSWORD`. Production uses Amazon RDS and loads the password from Secrets Manager; you do not need a local AWS profile for everyday development.
+
 ## Prerequisites
 
 - **Python 3.12 or newer**
@@ -139,7 +141,7 @@ Run:
 python -m discussion_board.app
 ```
 
-Then open [http://127.0.0.1:5000](http://127.0.0.1:5000) in your browser.
+Then open [http://127.0.0.1:5001](http://127.0.0.1:5001) in your browser.
 
 ## 7. Reset to empty tables (optional)
 

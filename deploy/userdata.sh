@@ -1,4 +1,10 @@
 #!/bin/bash
+# EC2 user-data script to install the application and start gunicorn.
+# RDS is created by CloudFormation.
+# MYSQL_HOST and MYSQL_SECRET_ARN are supplied by CloudFormation.
+#
+# Cloud-init runs this script once as root on first boot.
+# All output is saved to /var/log/cloud-init-output.log.
 
 # Exit on error, undefined variable, or failure in a pipeline.
 set -euo pipefail
@@ -6,71 +12,72 @@ set -euo pipefail
 ##############################################################################
 ##############################################################################
 # CHANGE REPO_URL BELOW: REPLACE YOUR_GITHUB_USERNAME WITH YOUR GITHUB
-# USERNAME. DO NOT CHANGE THE REPOSITORY NAME (discussion-board-monolith).
+# USERNAME. DO NOT CHANGE THE REPOSITORY NAME (discussion-board-phase2).
 ##############################################################################
 ##############################################################################
-REPO_URL="https://github.com/YOUR_GITHUB_USERNAME/discussion-board-monolith.git"
+REPO_URL="https://github.com/moyerc05/discussion-board-phase2.git"
 
-APP_DIR="/home/ec2-user/discussion-board-monolith"
+# Directory where the application will be downloaded and installed.
+APP_DIR=/home/ec2-user/discussion-board-phase2
+
+# Database name and username used by the application.
 DB_NAME="discussion_board"
 DB_USER="discussion_app"
 
-# Install required packages
-sudo yum install -y git python3.12 python3.12-pip mariadb105-server
+# CloudFormation supplies these environment variables before running
+# this script. Stop deployment if either variable is missing or empty.
+: "${MYSQL_HOST:?MYSQL_HOST must be set (RDS endpoint)}"
+: "${MYSQL_SECRET_ARN:?MYSQL_SECRET_ARN must be set}"
 
-# Start MariaDB and enable it to start on boot
-sudo systemctl enable --now mariadb
+# Install Python 3.12 for running the application and Git for downloading
+# the application source code from GitHub.
+sudo yum install -y python3.12 git
 
-# Generate a random password containing only hexadecimal characters
-DB_PASSWORD="$(python3.12 -c 'import secrets; print(secrets.token_hex(24))')"
+# Clone the repo into the application directory.
+git clone -b discussion-board-rds "$REPO_URL" "$APP_DIR"
 
-# Create the database and application user
-mysql <<SQL
-CREATE DATABASE IF NOT EXISTS ${DB_NAME};
-
-CREATE USER IF NOT EXISTS '${DB_USER}'@'127.0.0.1'
-IDENTIFIED BY '${DB_PASSWORD}';
-ALTER USER '${DB_USER}'@'127.0.0.1'
-IDENTIFIED BY '${DB_PASSWORD}';
-
-GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, REFERENCES
-ON ${DB_NAME}.* TO '${DB_USER}'@'127.0.0.1';
-
-FLUSH PRIVILEGES;
-SQL
-
-# Clone the repository
-git clone "$REPO_URL" "$APP_DIR"
+# Change into the application directory so subsequent commands
+# operate on the downloaded project.
 cd "$APP_DIR"
 
 # Install Python dependencies and the project package
 python3.12 -m venv .venv
-.venv/bin/python -m pip install --upgrade pip
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m pip install -e .
+.venv/bin/pip install --upgrade pip
+.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -e .
 
-# Create a private environment file for the application
+# Create the .env file containing the database connection settings.
+#
+# The RDS endpoint and Secrets Manager ARN come from CloudFormation.
+# The database password is NOT stored in this file. The application
+# retrieves it from Secrets Manager when it needs to connect to MySQL.
 cat > .env <<ENV
-MYSQL_HOST=127.0.0.1
+MYSQL_HOST=${MYSQL_HOST}
 MYSQL_PORT=3306
 MYSQL_DATABASE=${DB_NAME}
 MYSQL_USER=${DB_USER}
-MYSQL_PASSWORD=${DB_PASSWORD}
+MYSQL_SECRET_ARN=${MYSQL_SECRET_ARN}
 ENV
 
-chown ec2-user:ec2-user .env
-chmod 600 .env
-
-# Make sure the application files belong to ec2-user
+# Change ownership of the entire application directory to ec2-user.
+# This allows the application to access its files when running under
+# the ec2-user account.
 chown -R ec2-user:ec2-user "$APP_DIR"
 
-# Create the database tables
-.venv/bin/python scripts/wait_for_mysql.py --timeout 60
+# Restrict access to the environment file so only its owner can read
+# or modify the database configuration.
+chmod 600 .env
+
+# Wait for RDS, then create application tables (RDS starts with an empty database).
+.venv/bin/python scripts/wait_for_mysql.py --timeout 180
 .venv/bin/python scripts/create_table.py
 
-
+# Copy the systemd service configuration into the system service directory.
+# This tells Linux how to run the discussion board application using Gunicorn.
 sudo cp deploy/discussion.service /etc/systemd/system/
 
-# Start the application service
+# Reload systemd so it recognizes the newly installed service configuration.
 sudo systemctl daemon-reload
+
+# Enable the service so it automatically starts when the EC2 instance boots.
 sudo systemctl enable --now discussion.service
