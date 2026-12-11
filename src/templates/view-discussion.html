@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/styles.css" />
+    <link rel="stylesheet" href="styles.css" />
   </head>
 
   <body>
@@ -18,7 +18,7 @@
       <header class="site-header">
         <div class="brand">
           <!-- 1. BACK BUTTON -->
-          <a href="/" class="btn btn-secondary" style="margin-bottom: 1rem; display: inline-block;">
+          <a href="index.html" class="btn btn-secondary" style="margin-bottom: 1rem; display: inline-block;">
             &larr; Back to discussions
           </a>
           <p class="page-label" id="course-label"></p>
@@ -73,10 +73,10 @@
         </section>
       </main>
     </div>
-
+    <script src="config.js"></script>
     <script>
-      const pathParts = window.location.pathname.split('/');
-      const discussionId = pathParts[2];
+      const params = new URLSearchParams(window.location.search);
+      const discussionId = params.get('id');
 
       // 3. DATE/TIME FORMATTER (converts ISO strings into "YYYY-MM-DD at H:MM PM")
       function formatDate(isoString) {
@@ -99,7 +99,7 @@
 
       // Fetch discussion details and replies from GET /discussions/<id>
       async function loadDiscussion() {
-        const res = await fetch(`/discussions/${discussionId}`);
+        const res = await fetch(`${API_BASE}/discussions/${encodeURIComponent(discussionId)}`);
         if (!res.ok) {
           document.getElementById('discussion-title').textContent = 'Discussion not found';
           return;
@@ -141,7 +141,7 @@
         }
 
         try {
-          const res = await fetch(`/discussions/${discussionId}/posts`, {
+          const res = await fetch(`${API_BASE}/discussions/${encodeURIComponent(discussionId)}/posts`,   {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ authorName, body })

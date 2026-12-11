@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/styles.css" />
+    <link rel="stylesheet" href="styles.css" />
   </head>
 
   <body>
@@ -24,8 +24,8 @@
         </div>
 
         <div class="header-actions">
-          <a href="/courses/add" class="btn btn-secondary">Add course</a>
-          <a href="/discussions/add" class="btn btn-primary">Add discussion</a>
+          <a href="add-course.html" class="btn btn-secondary">Add course</a>
+          <a href="add-discussion.html" class="btn btn-primary">Add discussion</a>
         </div>
       </header>
 
@@ -39,7 +39,7 @@
         <div id="discussions-container"></div>
       </main>
     </div>
-
+    <script src="config.js"></script>
     <script>
       // Date/time formatter (converts ISO strings into "YYYY-MM-DD at H:MM PM")
       function formatDate(isoString) {
@@ -61,7 +61,7 @@
       }
 
       async function loadDiscussions() {
-        const res = await fetch('/discussions');
+        const res = await fetch(API_BASE + '/discussions');
         if (!res.ok) return;
         const { groups } = await res.json();
 
@@ -86,7 +86,8 @@
                     </div>
                     <div class="discussion-side">
                       <span class="post-count">${d.postCount} posts</span>
-                      <a href="/discussions/${d.id}/view" class="btn btn-primary">View discussion</a>
+                      <a href="view-discussion.html?id=${encodeURIComponent(d.id)}" class="btn btn-primary">View discussion</a>
+
                     </div>
                   </li>
                 `).join('')}

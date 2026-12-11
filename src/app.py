@@ -4,6 +4,7 @@
 import sys
 from collections import defaultdict
 from datetime import date, datetime
+from flask_cors import CORS
 
 from flask import Flask, jsonify, render_template, request
 
@@ -91,23 +92,24 @@ def _discussion_detail_json(discussion: dict) -> dict:
 def create_app(storage: DiscussionStorage) -> Flask:
     """Build the Flask application and register its routes."""
     app = Flask(__name__)
+    CORS(app, origins="*", send_wildcard=True)
 
     # --- HTML / Template Routes ---
 
-    @app.get("/")
-    def index_page():
-        return render_template("index.html")
-    @app.get("/courses/add")
-    def add_course_page():
-        return render_template("add-course.html")
+   # @app.get("/")
+   # def index_page():
+   #     return render_template("index.html")
+    #@app.get("/courses/add")
+    #def add_course_page():
+     #   return render_template("add-course.html")
 
-    @app.get("/discussions/add")
-    def add_discussion_page():
-        return render_template("add-discussion.html")
+    #@app.get("/discussions/add")
+    #def add_discussion_page():
+    #    return render_template("add-discussion.html")
 
-    @app.get("/discussions/<int:discussion_id>/view")
-    def view_discussion_page(discussion_id: int):
-        return render_template("view-discussion.html")
+    #@app.get("/discussions/<int:discussion_id>/view")
+    #def view_discussion_page(discussion_id: int):
+    #    return render_template("view-discussion.html")
 
     # --- Health Check Endpoint ---
 

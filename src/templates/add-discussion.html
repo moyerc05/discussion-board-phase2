@@ -58,7 +58,7 @@
           </div>
 
           <div class="form-actions">
-            <a href="/" class="btn btn-secondary">Cancel</a>
+            <a href="index.html" class="btn btn-secondary">Cancel</a>
             <button class="btn btn-primary" type="button">
               Create discussion
             </button>
@@ -66,10 +66,12 @@
         </section>
       </main>
     </div>
+    <script src="config.js"></script>
+
     <script>
       // 1. Populate courses dropdown from GET /courses
       async function loadCourses() {
-        const res = await fetch('/courses');
+        const res = await fetch(API_BASE + '/courses');
         if (res.ok) {
           const data = await res.json();
           const select = document.getElementById('course');
@@ -90,14 +92,14 @@
         const title = document.getElementById('title').value.trim();
         const prompt = document.getElementById('prompt').value.trim();
     
-        const response = await fetch('/discussions', {
+        const response = await fetch(API_BASE + '/discussions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ courseId, title, prompt })
         });
     
         if (response.ok) {
-          window.location.href = '/';
+          window.location.href = 'index.html';
         } else {
           const data = await response.json();
           alert(data.error?.message || 'Failed to create discussion');
