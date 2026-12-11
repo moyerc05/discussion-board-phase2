@@ -10,7 +10,7 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/styles.css" />
+    <link rel="stylesheet" href="styles.css" />
   </head>
 
   <body>
@@ -64,7 +64,7 @@
           </div>
 
           <div class="form-actions">
-            <a href="/" class="btn btn-secondary">
+            <a href="index.html" class="btn btn-secondary">
               Cancel
             </a>
             <button id="create-course-btn" class="btn btn-primary" type="button">
@@ -74,7 +74,7 @@
         </section>
       </main>
     </div>
-
+    <script src="config.js"></script>
     <script>
       document.getElementById('create-course-btn').addEventListener('click', async () => {
         const department = document.getElementById('department').value.trim();
@@ -87,14 +87,14 @@
         }
 
         try {
-          const response = await fetch('/courses', {
+          const response = await fetch(API_BASE + '/courses', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ department, courseNumber, name })
           });
 
           if (response.ok) {
-            window.location.href = '/';
+            window.location.href = 'index.html';
           } else {
             const data = await response.json();
             alert(data.error?.message || 'Failed to create course');
