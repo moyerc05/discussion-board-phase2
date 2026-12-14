@@ -34,7 +34,7 @@ DB_USER="discussion_app"
 sudo yum install -y python3.12 git
 
 # Clone the repo into the application directory.
-git clone "$REPO_URL" "$APP_DIR"
+git clone -b discussion-board-alb "$REPO_URL" "$APP_DIR"
 
 # Change into the application directory so subsequent commands
 # operate on the downloaded project.

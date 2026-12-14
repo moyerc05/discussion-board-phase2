@@ -1,12 +1,12 @@
+
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Discussion board on a single EC2 instance with a security group for SSH,
-  HTTP, and HTTPS, and the database in Amazon RDS for MySQL. The instance
-  uses LabInstanceProfile so it can read the database password from
-  Secrets Manager. Deleting this stack deletes the instance, the security
-  groups, the secret, and the RDS instance. User data downloads
-  deploy/userdata.sh from your GitHub fork and runs it (edit REPO_URL there
-  and push before creating the stack).
+  Discussion board application behind an Application Load Balancer and an
+  Auto Scaling group, with an Amazon RDS MySQL database. Instances use
+  LabInstanceProfile to retrieve the database password from Secrets Manager.
+  Deleting this stack deletes the database, secret, load balancer, Auto Scaling
+  group, and instances. User data downloads deploy/userdata.sh from your
+  GitHub fork and runs it.
 
 Parameters:
   GitHubUsername:
@@ -14,58 +14,86 @@ Parameters:
     Description: >-
       Your GitHub username. The stack downloads
       https://raw.githubusercontent.com/<username>/discussion-board-phase2/main/deploy/userdata.sh
-      Push your REPO_URL edit to main before you create the stack.
+      Make sure your repository and userdata.sh are pushed to main before
+      creating the stack.
     AllowedPattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
     ConstraintDescription: A GitHub username (letters, numbers, hyphens).
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The default VPC. The load balancer, instances, and RDS use it.
+
+  SubnetIdA:
+    Type: AWS::EC2::Subnet::Id
+    Description: The default subnet in us-east-1a.
+
+  SubnetIdB:
+    Type: AWS::EC2::Subnet::Id
+    Description: The default subnet in us-east-1b.
 
 Resources:
   DBSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
-      Description: Master password for the discussion-board RDS instance
+      Name: discussion-board/rds
+      Description: Database credentials for the discussion board RDS instance.
       GenerateSecretString:
         SecretStringTemplate: '{"username": "discussion_app"}'
         GenerateStringKey: password
         PasswordLength: 32
         ExcludeCharacters: '"@/'
 
-  WebSecurityGroup:
+  BalancerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: Discussion board - SSH, HTTP, and HTTPS
+      GroupName: discussion-board-balancer-sg
+      GroupDescription: Security group for the discussion board load balancer.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: Public HTTP traffic
+
+  InstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: discussion-board-instance-sg
+      GroupDescription: Security group for discussion board EC2 instances.
+      VpcId: !Ref VpcId
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 22
           ToPort: 22
           CidrIp: 0.0.0.0/0
-          Description: SSH
+          Description: SSH access for debugging
         - IpProtocol: tcp
           FromPort: 80
           ToPort: 80
-          CidrIp: 0.0.0.0/0
-          Description: HTTP
-        - IpProtocol: tcp
-          FromPort: 443
-          ToPort: 443
-          CidrIp: 0.0.0.0/0
-          Description: HTTPS
-      Tags:
-        - Key: Name
-          Value: discussion-board-web
+          SourceSecurityGroupId: !GetAtt BalancerSecurityGroup.GroupId
+          Description: HTTP traffic from the load balancer
 
   DBSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: Discussion board RDS - MySQL from the web instance
+      GroupName: discussion-board-db-sg
+      GroupDescription: Security group for the discussion board RDS database.
+      VpcId: !Ref VpcId
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 3306
           ToPort: 3306
-          SourceSecurityGroupId: !GetAtt WebSecurityGroup.GroupId
-          Description: MySQL from web instances
-      Tags:
-        - Key: Name
-          Value: discussion-board-db
+          SourceSecurityGroupId: !GetAtt InstanceSecurityGroup.GroupId
+          Description: MySQL traffic from discussion board instances
+
+  DBSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Subnets for the discussion board RDS database.
+      SubnetIds:
+        - !Ref SubnetIdA
+        - !Ref SubnetIdB
 
   DiscussionDB:
     Type: AWS::RDS::DBInstance
@@ -80,46 +108,113 @@ Resources:
       DBName: discussion_board
       MasterUsername: discussion_app
       MasterUserPassword: !Sub "{{resolve:secretsmanager:${DBSecret}:SecretString:password}}"
+      DBSubnetGroupName: !Ref DBSubnetGroup
       VPCSecurityGroups:
         - !GetAtt DBSecurityGroup.GroupId
       PubliclyAccessible: false
       BackupRetentionPeriod: 0
       DeletionProtection: false
-      Tags:
-        - Key: Name
-          Value: discussion-board-db
 
-  DiscussionInstance:
-    Type: AWS::EC2::Instance
-    DependsOn: DiscussionDB
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
     Properties:
-      # Current Amazon Linux 2023 AMI in this region (x86_64).
-      ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
-      InstanceType: t3.micro
-      KeyName: vockey
-      IamInstanceProfile: LabInstanceProfile
-      SecurityGroupIds:
-        - !GetAtt WebSecurityGroup.GroupId
-      UserData:
-        Fn::Base64: !Sub |
-          #!/bin/bash
-          set -euo pipefail
-          export MYSQL_HOST="${DiscussionDB.Endpoint.Address}"
-          export MYSQL_SECRET_ARN="${DBSecret}"
-          curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/discussion-board-phase2/main/deploy/userdata.sh" \
-            -o /tmp/discussion-userdata.sh
-          bash /tmp/discussion-userdata.sh
-      Tags:
-        - Key: Name
-          Value: discussion-board-rds
+      LaunchTemplateName: discussion-board-launch-template
+      LaunchTemplateData:
+        ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+        InstanceType: t3.micro
+        KeyName: vockey
+        IamInstanceProfile:
+          Name: LabInstanceProfile
+        SecurityGroupIds:
+          - !GetAtt InstanceSecurityGroup.GroupId
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euo pipefail
+
+            # Supply the RDS endpoint and Secrets Manager ARN to userdata.sh.
+            export MYSQL_HOST="${DiscussionDB.Endpoint.Address}"
+            export MYSQL_SECRET_ARN="${DBSecret}"
+
+            # Download and run the application installation script.
+            curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/discussion-board-phase2/discussion-board-alb/deploy/userdata.sh" \
+              -o /tmp/discussion-userdata.sh
+
+            bash /tmp/discussion-userdata.sh
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: discussion-board-target-group
+      Port: 80
+      Protocol: HTTP
+      VpcId: !Ref VpcId
+      HealthCheckPath: /health
+      TargetType: instance
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: discussion-board-load-balancer
+      Scheme: internet-facing
+      Type: application
+      IpAddressType: ipv4
+      SecurityGroups:
+        - !GetAtt BalancerSecurityGroup.GroupId
+      Subnets:
+        - !Ref SubnetIdA
+        - !Ref SubnetIdB
+
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  AutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn:
+      - DiscussionDB
+      - Listener
+    Properties:
+      AutoScalingGroupName: discussion-board-auto-scaling
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      VPCZoneIdentifier:
+        - !Ref SubnetIdA
+        - !Ref SubnetIdB
+      TargetGroupARNs:
+        - !Ref TargetGroup
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 300
+      MinSize: "1"
+      MaxSize: "3"
+      DesiredCapacity: "1"
+
+  CpuScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ASGAverageCPUUtilization
+        TargetValue: 50
 
 Outputs:
-  PublicIP:
-    Description: Public IPv4 address of the instance
-    Value: !GetAtt DiscussionInstance.PublicIp
+  LoadBalancerDNSName:
+    Description: DNS name of the load balancer. Open http:// and this name.
+    Value: !GetAtt LoadBalancer.DNSName
+
   RDSEndpoint:
-    Description: RDS MySQL endpoint hostname
+    Description: Endpoint address of the discussion board RDS database.
     Value: !GetAtt DiscussionDB.Endpoint.Address
+
   SecretArn:
-    Description: Secrets Manager ARN for the RDS master password
+    Description: ARN of the Secrets Manager database credentials secret.
     Value: !Ref DBSecret
