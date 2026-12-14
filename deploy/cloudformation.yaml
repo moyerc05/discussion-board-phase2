@@ -137,7 +137,7 @@ Resources:
             export MYSQL_SECRET_ARN="${DBSecret}"
 
             # Download and run the application installation script.
-            curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/discussion-board-phase2/discussion-board-alb/deploy/userdata.sh" \
+            curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/discussion-board-phase2/main/deploy/userdata.sh" \
               -o /tmp/discussion-userdata.sh
 
             bash /tmp/discussion-userdata.sh

@@ -15,7 +15,7 @@ set -euo pipefail
 # USERNAME. DO NOT CHANGE THE REPOSITORY NAME (discussion-board-phase2).
 ##############################################################################
 ##############################################################################
-REPO_URL="https://github.com/moyerc05/discussion-board-phase2.git"
+REPO_URL="https://github.com/YOUR_GITHUB_USERNAME/discussion-board-phase2.git"
 
 # Directory where the application will be downloaded and installed.
 APP_DIR=/home/ec2-user/discussion-board-phase2
@@ -34,7 +34,7 @@ DB_USER="discussion_app"
 sudo yum install -y python3.12 git
 
 # Clone the repo into the application directory.
-git clone -b discussion-board-alb "$REPO_URL" "$APP_DIR"
+git clone "$REPO_URL" "$APP_DIR"
 
 # Change into the application directory so subsequent commands
 # operate on the downloaded project.
