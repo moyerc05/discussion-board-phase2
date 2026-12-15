@@ -141,7 +141,9 @@ Run:
 python -m discussion_board.app
 ```
 
-Then open [http://127.0.0.1:5001](http://127.0.0.1:5001) in your browser.
+Flask serves both the API and the browser UI from the `ui/` directory during local development. Open [http://127.0.0.1:5001](http://127.0.0.1:5001) in your browser.
+
+This local setup does not change production hosting. In production, the UI files are still served from the S3 static website, and the Flask application behind the load balancer serves the API. See [Deployment](deploy.md) for the production setup.
 
 ## 7. Reset to empty tables (optional)
 

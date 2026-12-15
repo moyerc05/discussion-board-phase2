@@ -4,10 +4,6 @@ from discussion_board.app import create_app
 from discussion_board.db import CourseNotFoundError, DatabaseUnavailableError
 from unittest.mock import MagicMock
 
-def test_index():
-    app = create_app(MagicMock())
-    
-
 @pytest.fixture
 def mock_storage():
     """Create a mock DiscussionStorage instance."""
@@ -22,6 +18,20 @@ def client(mock_storage):
     app.config["TESTING"] = True
     with app.test_client() as client:
         yield client
+
+
+def test_home_page_serves_discussion_board(client):
+    res = client.get("/")
+
+    assert res.status_code == 200
+    assert b"Classroom Discussions" in res.data
+
+
+def test_ui_static_files_are_served(client):
+    res = client.get("/styles.css")
+
+    assert res.status_code == 200
+    assert res.mimetype == "text/css"
 
 
 # --- Tests for POST /courses Validation ---
